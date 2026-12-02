@@ -1,0 +1,86 @@
+# Horus 1024/16 (Base): multi-grain LeJEPA pretraining.
+#   torchrun --nproc_per_node N -m horus.pretrain configs/pretrain.yaml
+#
+# The other two sizes change only these keys:
+#   2048/8 (Large), trained from scratch:
+#     model: {d_model: 2048, depth: 8, num_heads: 32, attn_every: 2, bidir: alternate_gdn}
+#     train: {lr: 2.0e-4}
+#   1024/8 (Small): the first 8 blocks of the trained Base, briefly retrained on the last grain stage
+#     (2,600 iterations in the released run, where the lr rule ended the run):
+#     model: {depth: 8}
+#     train: {init_from: <the Base run>/state.pt, warmup: 20,
+#             schedule: {stages: [[16, 8, 8, 4, 4, 2, 2]], window: 150, gap: 150, every: 50}}
+
+data:
+  csv: scans.csv          # column `path` (NIfTI), optional `session`
+  workers: 32             # per GPU
+  batch_scans: 96         # per iteration, over all GPUs
+  batch_cells: 262144     # per iteration, over all GPUs: whole scans up to this many 16 mm cells
+
+model:
+  d_model: 1024
+  depth: 16
+  head_dim: 64
+  num_heads: 16
+  attn_every: 4
+  bidir: alternate
+  rank: 16
+  curves: [raster, morton, hilbert]
+  fg_threshold: 0.05
+
+objective:
+  n_global: 2
+  n_local: 6
+  global_frac: [0.5, 1.0]   # global boxes: this fraction of the foreground box (in volume)
+  local_edge: [3, 8]        # local boxes: cells per side, log-uniform per axis
+  jitter: 0.25
+  max_view_tokens: 4096
+  global_mm: 16             # global views at 16 mm, local views at the grain of the iteration
+  view_resample: 0.5        # resampling augmentation: views B of half the scans read a copy resampled to
+                            #   0.8-1.5 mm isotropic (a quarter of them with one axis at 3-5 mm)
+  mask_ratio: [0.2, 0.5]
+  mask_cells: [1, 2]
+  gamma: 0.19
+  scale: 0.063
+  shift: 0.032
+  noise: 0.013
+  levels: [2, 4]            # cube levels, cells per side
+  proj_hidden: 1024
+  proj_dim: 64
+  tokens_per_volume: 32     # cube embeddings per scan in their SIGReg
+  lam: 0.076
+  sigreg_slices: 256
+  sigreg_knots: 17
+  sigreg_samples: 768
+  # relative level weights, normalized to sum 1: 0.16 view, volume, session; 0.26 each cube level
+  weights: {view: 0.63, cube2: 1.0, cube4: 1.0, volume: 0.63, session: 0.63}
+  max_packed_tokens: 262144 # tokens per encoder call
+
+train:
+  out: runs/base
+  seed: 17
+  steps: 40000              # upper bound: the schedule ends the run (24,000 iterations in the released run)
+  lr: 4.0e-4
+  warmup: 300
+  weight_decay: 0.05
+  grad_clip: 1.0
+  init_from: null
+  log_every: 25
+  save_every: 500           # encoder (Horus.save_pretrained)
+  state_every: 100          # resumable state.pt
+  schedule:
+    stages:
+      - [16]
+      - [16, 8]
+      - [16, 8, 8]
+      - [16, 8, 8, 4]
+      - [16, 8, 8, 4, 4]
+      - [16, 8, 8, 4, 4, 2]
+      - [16, 8, 8, 4, 4, 2, 2]
+    window: 250
+    gap: 500
+    every: 250
+    rate: 0.03
+    patience: 2
+    lr_factor: 0.3
+    lr_cuts: 3

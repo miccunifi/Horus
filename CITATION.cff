@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use Horus, please cite the paper below."
+title: "Horus"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/miccunifi/Horus"
+authors: &authors
+  - given-names: Francesco
+    family-names: Correnti
+  - given-names: Vincenzo Yuto
+    family-names: Civale
+  - given-names: Andrew D.
+    family-names: Bagdanov
+  - given-names: Alberto
+    family-names: Magi
+  - given-names: Pietro
+    family-names: Pala
+  - given-names: Niccolò
+    family-names: Biondi
+preferred-citation:
+  type: article
+  title: "Horus: A Foundation Model for MRI at Any Grain and Any Scale"
+  authors: *authors
+  journal: "arXiv preprint arXiv:2612.04594"
+  url: "https://arxiv.org/abs/2612.04594"
+  year: 2026

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "horus-mri"
+version = "1.0.0"
+description = "Horus: a foundation model for MRI at any grain and any scale"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "Francesco Correnti" }, { name = "Vincenzo Yuto Civale" }, { name = "Andrew D. Bagdanov" },
+    { name = "Alberto Magi" }, { name = "Pietro Pala" }, { name = "Niccolò Biondi" },
+]
+dependencies = [
+    "torch>=2.8",
+    "einops",
+    "flash-linear-attention==0.4.2",
+    "huggingface_hub>=0.24",
+    "safetensors",
+    "nibabel>=5",
+    "numpy",
+    "scipy",
+    "pyyaml",
+]
+
+[project.urls]
+Paper = "https://arxiv.org/abs/2612.04594"
+Weights = "https://huggingface.co/MICC-UniFi"
+
+[tool.setuptools]
+packages = ["horus"]
+
+[tool.ruff]
+line-length = 120
