@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horus: A Foundation Model for MRI at Any Grain and Any Scale</title>
+<meta name="description" content="Horus reads an MRI scan in cells measured in millimeters, from scans of any voxel size, with the whole scan in context.">
+<meta name="citation_title" content="Horus: A Foundation Model for MRI at Any Grain and Any Scale">
+<meta name="citation_author" content="Correnti, Francesco">
+<meta name="citation_author" content="Civale, Vincenzo Yuto">
+<meta name="citation_author" content="Bagdanov, Andrew D.">
+<meta name="citation_author" content="Magi, Alberto">
+<meta name="citation_author" content="Pala, Pietro">
+<meta name="citation_author" content="Biondi, Niccolò">
+<meta name="citation_publication_date" content="2026">
+<meta name="citation_arxiv_id" content="2612.04594">
+<meta name="citation_pdf_url" content="https://arxiv.org/pdf/2612.04594">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Horus: A Foundation Model for MRI at Any Grain and Any Scale">
+<meta property="og:description" content="Cells in millimeters from scans of any voxel size, with the whole scan in context.">
+<meta property="og:image" content="https://miccunifi.github.io/Horus/assets/social.png">
+<meta property="og:url" content="https://miccunifi.github.io/Horus/">
+<meta name="twitter:image" content="https://miccunifi.github.io/Horus/assets/social.png">
+<link rel="canonical" href="https://miccunifi.github.io/Horus/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blue: #1B4B8C; --blue-mid: #3D85D6; --blue-light: #8DBBEA; --blue-tint: #EEF3FA;
+    --ochre: #C0873A; --ochre-txt: #8B5A23; --ochre-light: #F3D9AE;
+    --gold: #FFD23F; --gray: #6E6E6E; --line: #D9D9D9; --purple: #7B5EA7;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; color: #111; background: #fff; font: 19px/1.5 "STIX Two Text", "Times New Roman", Times, serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 0 22px 60px; }
+  a { color: var(--blue); }
+  h1 { font-size: 92px; line-height: 1; margin: 64px 0 8px; color: var(--blue); text-align: center; letter-spacing: 0.5px; }
+  .subtitle { font-size: 31px; text-align: center; margin: 0 0 22px; }
+  .hook { text-align: center; font-style: italic; color: var(--gray); margin: -10px 0 22px; font-size: 20px; }
+  details.abstract { max-width: 820px; margin: 18px auto 0; font-size: 18px; }
+  details.abstract summary { cursor: pointer; color: var(--blue); font-weight: 600; }
+  details.abstract p { margin: 8px 0 0; text-align: justify; }
+  .authors { text-align: center; font-size: 19px; margin: 0; }
+  .authors sup, .affil sup { font-size: 0.65em; }
+  .affil { text-align: center; color: var(--gray); font-size: 17px; margin: 4px 0 22px; }
+  .links { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 36px; }
+  .links a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 18px; border: 1.5px solid #111;
+             border-radius: 999px; color: #111; text-decoration: none; font-size: 18px; }
+  .links a:hover { background: #111; color: #fff; }
+  .links a:hover img { filter: invert(1); }
+  .links img { width: 20px; height: 20px; }
+  .links a.hf:hover img { filter: none; }
+  figure { margin: 0; }
+  .teaser img { width: 100%; display: block; }
+  ul.points { margin: 22px auto 0; padding-left: 22px; max-width: 820px; }
+  ul.points li { margin: 4px 0; }
+  section { margin-top: 76px; }
+  h2 { font-size: 30px; margin: 0 0 4px; padding-bottom: 8px; border-bottom: 3px solid var(--blue); }
+  h2.ochre { border-color: var(--ochre); }
+  .lead { color: var(--gray); font-style: italic; margin: 8px 0 20px; }
+  .seg { display: inline-flex; border: 1.5px solid #111; border-radius: 999px; overflow: hidden; margin: 0 8px 14px 0; }
+  .seg button { font: inherit; font-size: 17px; border: 0; background: #fff; padding: 5px 16px; cursor: pointer; color: #111; }
+  .seg button + button { border-left: 1.5px solid #111; }
+  .seg button.on { background: #111; color: #fff; }
+  .seg button.on.o { background: var(--ochre); color: #fff; }
+  .seg button.on.b { background: var(--blue); color: #fff; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { flex: 1 1 280px; min-width: 0; }
+  .panel canvas { width: 100%; display: block; background: #000; cursor: crosshair; }
+  .cap { font-size: 17px; text-align: center; margin-top: 6px; }
+  .cap b { font-weight: 600; }
+  .readout { font-size: 17px; text-align: center; min-height: 26px; margin-top: 2px; }
+  .readout.o { color: var(--ochre-txt); }
+  .readout.b { color: var(--blue); }
+  ul.small { font-size: 17px; margin: 10px 0 0; padding-left: 20px; }
+  .kernel { display: grid; grid-template-columns: 200px 40px 200px 44px 52px; align-items: center; gap: 8px;
+            justify-content: center; margin-top: 26px; }
+  .kernel canvas { width: 200px; height: 200px; display: block; border: 2px solid var(--blue); }
+  .kernel .op { text-align: center; font-size: 28px; color: var(--blue); }
+  .token { width: 34px; height: 64px; background: var(--purple); border-radius: 6px; margin: 0 auto; }
+  .kcap { display: grid; grid-template-columns: 200px 40px 200px 44px 52px; gap: 8px; justify-content: center;
+          font-size: 16px; color: var(--blue); text-align: center; font-style: italic; }
+  .sliders { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; margin-top: 14px; font-size: 17px; }
+  .sliders label { display: flex; align-items: center; gap: 10px; }
+  input[type=range] { accent-color: var(--blue); width: 170px; }
+  .bars { margin-top: 18px; font-size: 16px; }
+  .bar { display: grid; grid-template-columns: 170px 1fr 70px; align-items: center; gap: 10px; margin: 6px 0; }
+  .bar .track { height: 18px; }
+  .bar .fill { height: 100%; border-radius: 2px; transition: width .5s ease; }
+  .count { display: flex; justify-content: center; gap: 48px; margin-top: 10px; text-align: center; }
+  .count .n { font-size: 40px; font-weight: 700; line-height: 1.1; }
+  .count .l { font-size: 16px; font-style: italic; }
+  .grain-ctl { display: flex; align-items: center; gap: 14px; justify-content: center; margin: 6px 0 14px; font-size: 18px; }
+  .grain-ctl input { width: 260px; }
+  .sp-wrap { overflow-x: auto; }
+  .pca-sp { display: grid; grid-template-columns: 112px repeat(5, minmax(0, 1fr)); gap: 5px; align-items: center; min-width: 560px; }
+  .pca-sp img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #000; display: block; image-rendering: pixelated; }
+  .pca-sp .h { font-size: 15px; text-align: center; line-height: 1.2; }
+  .pca-sp .h i { color: var(--gray); }
+  .pca-sp .r { font-size: 15px; line-height: 1.2; color: var(--ochre-txt); }
+  .pca-sp .r.b { color: var(--blue); font-weight: 600; }
+  .pca-sp .miss { aspect-ratio: 1; display: grid; place-items: center; text-align: center; font-size: 13px;
+                  font-style: italic; color: var(--gray); border: 1px dashed var(--line); padding: 6px; }
+  .pca-sp .r.k { color: var(--ink, #111); }
+  .note { font-size: 15px; color: var(--gray); font-style: italic; margin-top: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 14px; }
+  .chips button { font: inherit; font-size: 15px; border: 1px solid var(--line); background: #fff; border-radius: 999px;
+                  padding: 2px 11px; cursor: pointer; }
+  .chips button.on { border-color: var(--blue); background: var(--blue); color: #fff; }
+  .chart .bar { grid-template-columns: 220px 1fr 48px; margin: 4px 0; }
+  .chart .name { font-size: 16px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chart .name small { color: var(--gray); }
+  .chart .val { font-size: 16px; font-weight: 600; }
+  .legend { display: flex; gap: 18px; font-size: 15px; margin-top: 10px; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  pre { background: #F6F6F6; padding: 16px; font-size: 14px; overflow-x: auto; border-radius: 4px; margin: 0; }
+  .copy { font: inherit; font-size: 15px; border: 1px solid #111; background: #fff; border-radius: 999px; padding: 2px 12px; cursor: pointer; float: right; margin-top: -40px; }
+  footer { margin-top: 70px; padding-top: 26px; border-top: 1px solid var(--line); display: flex; justify-content: center;
+           align-items: center; gap: 56px; flex-wrap: wrap; }
+  footer img { height: 54px; display: block; }
+  .micc { display: flex; align-items: flex-end; gap: 8px; font: 700 34px/1 "Helvetica Neue", Arial, sans-serif; color: #111; }
+  .micc img { height: 30px; }
+  @media (max-width: 700px) {
+    .seg { flex-wrap: wrap; border-radius: 14px; }
+    .seg button { flex: 1 1 auto; }
+    .seg button + button { border-left: 0; }
+    .seg button { border-top: 1px solid #111; margin-top: -1px; }
+    .count { gap: 24px; }
+    .bar .name small { display: none; }
+    h1 { font-size: 64px; } .subtitle { font-size: 24px; }
+    .kernel, .kcap { grid-template-columns: 120px 26px 120px 30px 40px; }
+    .kernel canvas { width: 120px; height: 120px; }
+    .chart .bar { grid-template-columns: 130px 1fr 50px; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Horus</h1>
+  <p class="subtitle">A Foundation Model for MRI at Any Grain and Any Scale</p>
+  <p class="hook">Horus reads a scan in cells measured in millimeters, from any voxel size, with the whole scan in context.</p>
+  <p class="authors">Francesco Correnti<sup>1</sup>, Vincenzo Yuto Civale<sup>1</sup>, Andrew D. Bagdanov<sup>1</sup>,
+    Alberto Magi<sup>1</sup>, Pietro Pala<sup>1</sup>, Niccolò Biondi<sup>2</sup></p>
+  <p class="affil"><sup>1</sup>University of Florence &nbsp;&nbsp; <sup>2</sup>University of Trento</p>
+  <nav class="links">
+    <a href="https://arxiv.org/abs/2612.04594"><b>arXiv</b>&nbsp;Paper</a>
+    <a href="https://github.com/miccunifi/Horus"><img src="assets/github.svg" alt="">Code</a>
+    <a class="hf" href="https://huggingface.co/collections/MICC-UniFi/horus"><img src="assets/hf.svg" alt="">Weights</a>
+  </nav>
+</header>
+
+<figure class="teaser"><img src="assets/teaser.png" fetchpriority="high" alt="Horus overview: cells in millimeters, hybrid linear attention, results"></figure>
+<ul class="points">
+  <li>Tokens are cells of a chosen size in millimeters, not patches of voxels.</li>
+  <li>One continuous kernel embeds cells from scans of any voxel size, with no resampling.</li>
+  <li>Hybrid linear attention along a space-filling curve keeps the whole scan in context.</li>
+  <li>The frozen encoder re-reads finer cells only where a boundary is predicted.</li>
+  <li>Pretrained on 977,613 public brain MRI volumes; compared frozen with 11 other MRI foundation models on 33 brain and body tasks.</li>
+</ul>
+<details class="abstract"><summary>Abstract</summary>
+<p>Frozen MRI foundation models promise to serve tasks from whole-scan diagnosis to the segmentation of small structures,
+yet current ones read anatomy at a scale fixed by the voxel grid and the network, not by the task. They resample every
+scan to one grid or define tokens in voxels, so the size in millimeters of the region a token covers (its grain) changes
+with the spacing; and they cannot afford to read a whole scan at the resolution that small structures need. In this
+paper we present <b>Horus</b>, a family of MRI foundation models that reads a scan at a chosen grain: it divides the scan
+into cells of that size and turns each cell into one token. Each cell is embedded by integrating one learned continuous
+kernel over its native voxels, so the same weights serve every cell size and every spacing, without resampling. Hybrid
+linear attention keeps the whole scan in context even when fine cells make it a long sequence of tokens, and pretraining
+matches the embeddings of views read at different grains, so that the frozen features are informative at each. Since any
+set of cells can be read, the same frozen encoder can also look closer only where it matters, at a fraction of the cost
+of reading the whole scan finely. We pretrain Horus in three sizes on 977,613 public brain MRI volumes and compare it
+with eleven other MRI foundation models on 33 brain and body tasks. Horus has the highest win rates on both
+volume-level and dense tasks, on the brain and also on the body, which it never saw in pretraining.</p>
+</details>
+
+<!-- ------------------------------------------------------------------ tokens -->
+<section id="tokens">
+  <h2>Patches in voxels, cells in millimeters</h2>
+  <p class="lead">Two scans of the same head. Move over a scan to see what one token covers.</p>
+  <div class="seg" id="tokMode">
+    <button class="o on" data-m="fm">Other MRI FMs</button><button class="b" data-m="horus">Horus</button>
+  </div>
+  <div class="row">
+    <div class="panel"><canvas id="cIso" width="760" height="760"></canvas>
+      <div class="cap"><b>1 mm voxels</b></div><div class="readout" id="rIso"></div></div>
+    <div class="panel"><canvas id="cAniso" width="760" height="760"></canvas>
+      <div class="cap"><b>1 × 3 mm voxels</b></div><div class="readout" id="rAniso"></div></div>
+  </div>
+
+  <div class="kernel">
+    <canvas id="kCont" width="400" height="400"></canvas>
+    <div class="op">→</div>
+    <canvas id="kVox" width="400" height="400"></canvas>
+    <div class="op">Σ</div>
+    <div class="token"></div>
+  </div>
+  <div class="kcap"><div>one kernel, in mm</div><div></div><div id="kRead">kernel per voxel</div><div></div><div>token</div></div>
+  <div class="sliders">
+    <label>in-plane voxel <input type="range" id="sXY" min="0.3" max="4" step="0.1" value="1"> <span id="vXY">1.0 mm</span></label>
+    <label>slice thickness <input type="range" id="sZ" min="0.3" max="6" step="0.1" value="3"> <span id="vZ">3.0 mm</span></label>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------------ context -->
+<section id="context">
+  <h2>The whole scan in context</h2>
+  <p class="lead">Every token can see every other. Switch between the two readings.</p>
+  <div class="seg" id="ctxMode">
+    <button class="o" data-m="vit">ViT MRI FMs</button><button class="b on" data-m="horus">Horus</button>
+  </div>
+  <div class="row">
+    <div class="panel" style="flex: 1 1 420px; max-width: 460px"><canvas id="cCtx" width="920" height="920" style="cursor: default"></canvas></div>
+    <div class="panel">
+      <ul class="small" id="ctxText"></ul>
+      <div class="seg" id="ctxPlay" style="margin-top: 16px; display: none"><button>Serialize again</button></div>
+      <div class="bars">
+        <div style="font-style: italic; color: var(--gray)">One scan read in 4 mm cells, same model size, one A100:</div>
+        <div class="bar"><span>full attention</span><div class="track"><div class="fill" style="width: 100%; background: var(--ochre)"></div></div><b style="color: var(--ochre-txt)">24.5 s</b></div>
+        <div class="bar"><span>Horus</span><div class="track"><div class="fill" style="width: 29%; background: var(--blue)"></div></div><b style="color: var(--blue)">7.1 s</b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------------ grain -->
+<section id="grain">
+  <h2>Look closer only where it matters</h2>
+  <p class="lead">White-matter lesions (red). Drag the slider: finer cells are read only at their edges.</p>
+  <div class="grain-ctl">finest cell
+    <input type="range" id="gSlider" min="0" max="3" step="1" value="3"> <b id="gVal">2 mm</b></div>
+  <div class="row" style="justify-content: center">
+    <div class="panel" style="flex: 0 1 520px"><canvas id="cGrain" width="1040" height="1040" style="cursor: default"></canvas></div>
+  </div>
+  <div class="count">
+    <div style="color: var(--blue)"><div class="n" id="nHorus"></div><div class="l">cells read by Horus</div></div>
+    <div style="color: var(--gray)"><div class="n" id="nDense"></div><div class="l" id="lDense"></div></div>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------------ PCA -->
+<section id="features">
+  <h2>Other scans, other voxel sizes</h2>
+  <p class="lead">Five real acquisitions, from 0.3 mm voxels to 6 mm slices. First three principal components of each frozen encoder's features, as RGB.</p>
+  <div class="seg" id="spPlane"><button class="on" data-p="coronal">coronal</button><button data-p="axial">axial</button></div>
+  <div class="sp-wrap"><div id="spBox" class="pca-sp"></div></div>
+  <p class="note">Horus reads the same scans with 4 mm or 2 mm cells: one model, the grain is a choice at inference. A cell is never thinner than a slice, so 3 and 6 mm slices stay whole. SimCLR and MARS are read at their 8 mm stage, the token size of the ViTs. The 0.5 mm scan has its empty border cropped, the same for every encoder. Colors are not comparable across scans or encoders.</p>
+</section>
+
+<!-- ------------------------------------------------------------------ results -->
+<section id="results">
+  <h2>Results</h2>
+  <p class="lead">Win rate of each frozen encoder: the share of the other encoders it beats by more than one standard error, averaged over the tasks of the block.</p>
+  <div class="seg" id="rKind"><button class="on" data-k="volume">Whole-scan tasks</button><button data-k="dense">Segmentation</button></div>
+  <div class="seg" id="rDom"><button class="on" data-d="brain">Brain</button><button data-d="body">Body</button></div>
+  <div class="chart" id="rChart"></div>
+  <div class="legend">
+    <span style="--c: var(--blue)">Horus</span><span style="--c: var(--ochre)">other MRI FMs</span>
+    <span style="--c: #C8C8C8">test subjects seen in the encoder's pretraining</span>
+  </div>
+  <p class="note" id="rNote"></p>
+</section>
+
+<!-- ------------------------------------------------------------------ cite -->
+<section id="cite">
+  <h2>Citation</h2>
+  <p class="lead">&nbsp;</p>
+  <button class="copy" id="copyBib">copy</button>
+<pre id="bib">@article{correnti2026horus,
+  title   = {Horus: A Foundation Model for MRI at Any Grain and Any Scale},
+  author  = {Correnti, Francesco and Civale, Vincenzo Yuto and Bagdanov, Andrew D. and Magi, Alberto and Pala, Pietro and Biondi, Niccol{\`o}},
+  journal = {arXiv preprint arXiv:2612.04594},
+  year    = {2026}
+}</pre>
+</section>
+
+<footer>
+  <img src="assets/unifi-logo.png" alt="University of Florence">
+  <div class="micc"><img src="assets/micc.svg" alt="">MICC</div>
+  <img src="assets/unitn-logo.png" alt="University of Trento" style="height: 46px">
+</footer>
+</main>
+
+<script src="assets/data.js"></script>
+<script>
+"use strict";
+const D = window.HORUS;
+const C = { blue: "#1B4B8C", blueMid: "#3D85D6", blueLight: "#8DBBEA", ochre: "#C0873A", ochreTxt: "#8B5A23",
+            ochreLight: "#F3D9AE", gold: "#FFD23F", gray: "#6E6E6E", red: "#D9412B" };
+const load = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+function seg(id, on) {
+  const el = document.getElementById(id);
+  el.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    el.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); on(b.dataset);
+  }));
+}
+
+/* ------------------------------------------------------------------ tokens */
+(async () => {
+  const FOV = 110;                       // mm shown in each panel
+  let mode = "fm";
+  const views = [];
+  for (const [key, cid, rid] of [["iso", "cIso", "rIso"], ["aniso", "cAniso", "rAniso"]]) {
+    const s = D.scans[key], img = await load(s.src);
+    const cv = document.getElementById(cid), ctx = cv.getContext("2d");
+    const k = cv.width / FOV;            // canvas px per mm
+    const v = { s, img, cv, ctx, k, rd: document.getElementById(rid), hover: null };
+    // default token: lateral edge of the left ventricle
+    v.hover = [FOV * 0.30, FOV * 0.36];
+    cv.addEventListener("mousemove", e => {
+      const r = cv.getBoundingClientRect();
+      v.hover = [(e.clientX - r.left) / r.width * FOV, (e.clientY - r.top) / r.height * FOV]; draw(v);
+    });
+    views.push(v);
+  }
+  function draw(v) {
+    const { s, img, ctx, k, cv } = v;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, 0, 0, s.w * s.dx * k, s.h * s.dy * k);
+    const fm = mode === "fm";
+    const sx = fm ? 8 * s.dx : 16, sy = fm ? 8 * s.dy : 16;     // token size (mm)
+    const col = fm ? C.ochre : C.blueMid;
+    ctx.strokeStyle = rgba(col, 0.55); ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let x = 0; x <= FOV; x += sx) { ctx.moveTo(x * k, 0); ctx.lineTo(x * k, cv.height); }
+    for (let y = 0; y <= FOV; y += sy) { ctx.moveTo(0, y * k); ctx.lineTo(cv.width, y * k); }
+    ctx.stroke();
+    if (v.hover) {
+      const x0 = Math.floor(v.hover[0] / sx) * sx, y0 = Math.floor(v.hover[1] / sy) * sy;
+      ctx.fillStyle = rgba(fm ? C.ochreLight : C.blueLight, 0.5); ctx.fillRect(x0 * k, y0 * k, sx * k, sy * k);
+      ctx.strokeStyle = fm ? C.ochre : C.blue; ctx.lineWidth = 6; ctx.strokeRect(x0 * k, y0 * k, sx * k, sy * k);
+    }
+    const f = x => (Math.round(x * 10) / 10).toString();
+    v.rd.className = "readout " + (fm ? "o" : "b");
+    v.rd.textContent = fm ? `one token: 8 × 8 voxels = ${f(8 * s.dx)} × ${f(8 * s.dy)} mm`
+                          : `one token: 16 × 16 mm = ${f(16 / s.dx)} × ${f(16 / s.dy)} voxels`;
+  }
+  seg("tokMode", d => { mode = d.m; views.forEach(draw); });
+  views.forEach(draw);
+})();
+
+/* ------------------------------------------------------------------ kernel */
+(() => {
+  const CS = 16;
+  const K = (x, y) => Math.exp(-((x - 4) ** 2 + (y - 11) ** 2) / 30) - 0.9 * Math.exp(-((x - 11.5) ** 2 + (y - 5) ** 2) / 22)
+                    + 0.5 * Math.exp(-((x - 13) ** 2 + (y - 13.5) ** 2) / 10) - 0.4 * Math.exp(-((x - 2) ** 2 + (y - 2) ** 2) / 12);
+  const KM = 1.0;
+  const cmap = v => {           // red-white-blue
+    const t = Math.max(-1, Math.min(1, v / KM));
+    const a = [178, 24, 43], w = [247, 247, 247], b = [33, 102, 172];
+    const [p, q, u] = t >= 0 ? [w, a, t] : [w, b, -t];
+    return `rgb(${p.map((c, i) => Math.round(c + (q[i] - c) * u)).join(",")})`;
+  };
+  const cont = document.getElementById("kCont").getContext("2d");
+  const n = 100, px = 400 / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    cont.fillStyle = cmap(K((i + 0.5) / n * CS, CS - (j + 0.5) / n * CS)); cont.fillRect(i * px, j * px, px + 1, px + 1);
+  }
+  const vox = document.getElementById("kVox").getContext("2d");
+  const sXY = document.getElementById("sXY"), sZ = document.getElementById("sZ");
+  function draw() {
+    const dx = +sXY.value, dz = +sZ.value;
+    document.getElementById("vXY").textContent = dx.toFixed(1) + " mm";
+    document.getElementById("vZ").textContent = dz.toFixed(1) + " mm";
+    const nx = Math.ceil(CS / dx - 1e-6), nz = Math.ceil(CS / dz - 1e-6);
+    vox.clearRect(0, 0, 400, 400);
+    const S = 6;  // sub-samples per voxel edge
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const x0 = i * dx, x1 = Math.min(CS, x0 + dx), y0 = j * dz, y1 = Math.min(CS, y0 + dz);
+      let m = 0;
+      for (let a = 0; a < S; a++) for (let b = 0; b < S; b++) m += K(x0 + (a + 0.5) / S * (x1 - x0), y0 + (b + 0.5) / S * (y1 - y0));
+      vox.fillStyle = cmap(m / (S * S));
+      const X0 = x0 / CS * 400, X1 = x1 / CS * 400, Y0 = 400 - y1 / CS * 400, Y1 = 400 - y0 / CS * 400;
+      vox.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
+      if (nx * nz < 900) { vox.strokeStyle = "rgba(255,255,255,0.7)"; vox.lineWidth = 1; vox.strokeRect(X0, Y0, X1 - X0, Y1 - Y0); }
+    }
+    document.getElementById("kRead").textContent = `kernel per voxel: ${nx} × ${nz}`;
+  }
+  sXY.addEventListener("input", draw); sZ.addEventListener("input", draw); draw();
+})();
+
+/* ------------------------------------------------------------------ context */
+(async () => {
+  const A = D.axial, img = await load(A.src);
+  const cv = document.getElementById("cCtx"), ctx = cv.getContext("2d"), k = cv.width / A.side;
+  const n = 16, hc = A.side / n;
+  const cent = A.curve.map(([i, j]) => [(i + 0.5) * hc, (j + 0.5) * hc]);
+  let mode = "horus", t0 = null, raf = null, seen = false;
+  const text = {
+    vit: ["only a crop of the scan", "patches of a fixed number of voxels", "full attention over the whole scan at high resolution: out of memory"],
+    horus: ["the whole scan", "read once along a space-filling curve", "linear attention: memory grows with the number of cells"]
+  };
+  const ul = document.getElementById("ctxText"), play = document.getElementById("ctxPlay");
+  function base() { ctx.imageSmoothingEnabled = false; ctx.drawImage(img, 0, 0, cv.width, cv.height); }
+  function drawVit() {
+    base();
+    const p = 8 * A.px, s = 8 * p, x0 = Math.round(A.side * 0.30 / A.px) * A.px, y0 = Math.round(A.side * 0.30 / A.px) * A.px;
+    const X = v => Math.round(v * k);
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    ctx.beginPath(); ctx.rect(0, 0, cv.width, cv.height); ctx.rect(x0 * k, y0 * k, s * k, s * k); ctx.fill("evenodd");
+    ctx.strokeStyle = C.ochre; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 1; i < 8; i++) { const a = i * p; ctx.moveTo(X(x0 + a), X(y0)); ctx.lineTo(X(x0 + a), X(y0 + s));
+                                  ctx.moveTo(X(x0), X(y0 + a)); ctx.lineTo(X(x0 + s), X(y0 + a)); }
+    ctx.stroke(); ctx.lineWidth = 7; ctx.strokeRect(X(x0), X(y0), X(x0 + s) - X(x0), X(y0 + s) - X(y0));
+  }
+  function drawHorus(m) {
+    base();
+    for (let q = 0; q < m; q++) {
+      const age = m - 1 - q, a = m >= cent.length ? 0.22 : Math.max(0.18, 0.75 - 0.08 * age);
+      ctx.fillStyle = rgba(C.blueLight, a);
+      const [i, j] = A.curve[q], E = v => Math.round(v * cv.width / n);
+      ctx.fillRect(E(i), E(j), E(i + 1) - E(i), E(j + 1) - E(j));
+    }
+    ctx.strokeStyle = C.blueMid; ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.beginPath();
+    cent.slice(0, Math.max(m, 1)).forEach(([x, y], q) => q ? ctx.lineTo(x * k, y * k) : ctx.moveTo(x * k, y * k));
+    ctx.stroke();
+    if (m > 0 && m < cent.length) {
+      const [i, j] = A.curve[m - 1], E = v => Math.round(v * cv.width / n); ctx.strokeStyle = C.gold; ctx.lineWidth = 6;
+      ctx.strokeRect(E(i), E(j), E(i + 1) - E(i), E(j + 1) - E(j));
+    }
+  }
+  function run() {
+    cancelAnimationFrame(raf); t0 = null;
+    const step = ts => {
+      if (t0 === null) t0 = ts;
+      const u = Math.min(1, (ts - t0) / 4500), m = Math.round(u * cent.length);
+      drawHorus(m); if (u < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function show() {
+    ul.innerHTML = text[mode].map(s => `<li>${s}</li>`).join("");
+    ul.style.color = mode === "vit" ? C.ochreTxt : C.blue;
+    play.style.display = mode === "horus" ? "inline-flex" : "none";
+    cancelAnimationFrame(raf);
+    if (mode === "vit") drawVit(); else run();
+  }
+  seg("ctxMode", d => { mode = d.m; show(); });
+  play.querySelector("button").addEventListener("click", run);
+  // serialize once, when the section first comes into view
+  drawHorus(0);
+  ul.innerHTML = text[mode].map(s => `<li>${s}</li>`).join(""); ul.style.color = C.blue; play.style.display = "inline-flex";
+  new IntersectionObserver((es, ob) => { if (es[0].isIntersecting && !seen) { seen = true; ob.disconnect(); if (mode === "horus") run(); } },
+                           { threshold: 0.6 }).observe(cv);
+})();
+
+/* ------------------------------------------------------------------ grain */
+(async () => {
+  const A = D.axial, img = await load(A.src), les = await load(A.lesion);
+  const cv = document.getElementById("cGrain"), ctx = cv.getContext("2d"), k = cv.width / A.side;
+  const G = [16, 8, 4, 2], sl = document.getElementById("gSlider");
+  const lw = { 16: 3.2, 8: 2.4, 4: 1.8, 2: 1.2 };
+  function draw() {
+    const g = G[+sl.value];
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0, cv.width, cv.height); ctx.drawImage(les, 0, 0, cv.width, cv.height);
+    let n = 0;
+    for (const s of G.filter(s => s >= g)) {
+      ctx.strokeStyle = C.gold; ctx.lineWidth = lw[s];
+      for (const [x, y, sz] of A.cells) if (sz === s) { ctx.strokeRect(x * k, y * k, s * k, s * k); n++; }
+    }
+    document.getElementById("gVal").textContent = g + " mm";
+    document.getElementById("nHorus").textContent = n.toLocaleString("en");
+    document.getElementById("nDense").textContent = A.dense[g].toLocaleString("en");
+    document.getElementById("lDense").textContent = `cells, all at ${g} mm`;
+  }
+  sl.addEventListener("input", draw); draw();
+})();
+
+/* ------------------------------------------------------------------ PCA */
+(() => {
+  const P = D.pca;
+  const SP = D.pca_spacing || [];
+  let plane = "coronal";
+  seg("spPlane", d => { plane = d.p; renderSp(); });
+  const spRows = [["image", "Image", "k"]].concat(P.models.filter(([id]) => id !== "horus").map(([id, n]) => [id, n, ""]),
+    [["horus", "Horus, 4 mm cells", "b"], ["horus2", "Horus, 2 mm cells", "b"]]);
+  function renderSp() {
+    if (!SP.length) return;
+    const cols = SP.filter(r => r.plane === plane);
+    const rows = spRows.filter(([id]) => cols.some(c => c.panels[id]));
+    document.getElementById("spBox").innerHTML = `<div></div>` +
+      cols.map(c => `<div class="h">${c.spacing}<br><i>${c.title}</i></div>`).join("") +
+      rows.map(([id, n, k]) => `<div class="r ${k}">${n}</div>` +
+        cols.map(c => c.panels[id] ? `<img src="${c.panels[id]}" alt="${id === "image" ? "" : "PCA"}">`
+                                   : `<div class="miss">out of memory on one 64 GB GPU</div>`).join("")).join("");
+  }
+  renderSp();
+})();
+
+/* ------------------------------------------------------------------ results */
+(() => {
+  const B = D.bench, lower = new Set(B.lower);
+  let kind = "volume", dom = "brain", task = -1;
+  const chart = document.getElementById("rChart");
+  function renderChart() {
+    const nt = B[kind].tasks.length, idx = task < 0 ? nt + (dom === "brain" ? 0 : 1) : task;
+    const low = task >= 0 && lower.has(B[kind].tasks[task]);
+    let rows = B.models.map(m => {
+      const v = (m[kind] || [])[idx];
+      if (v === null || v === undefined) return null;
+      const seen = Array.isArray(v);
+      return { name: m.name.replace("*", ""), params: m.params, v: seen ? v[0] : v, seen, horus: m.name.startsWith("Horus") };
+    }).filter(Boolean);
+    rows.sort((a, b) => low ? a.v - b.v : b.v - a.v);
+    const vs = rows.map(r => r.v), mx = Math.max(...vs), mn = Math.min(...vs);
+    const len = v => task < 0 ? v / 100 : low ? 0.12 + 0.88 * (mx - v) / Math.max(mx - mn, 1e-9) : v / (mx || 1);
+    chart.innerHTML = rows.map(r => {
+      const c = r.seen ? "#C8C8C8" : r.horus ? C.blue : C.ochre, tc = r.seen ? C.gray : r.horus ? C.blue : C.ochreTxt;
+      return `<div class="bar"><div class="name"${r.horus ? ` style="color:${C.blue};font-weight:600"` : ""}>${r.name} <small>${r.params || ""}</small></div>
+        <div class="track"><div class="fill" style="width:${(100 * len(r.v)).toFixed(1)}%;background:${c}"></div></div>
+        <div class="val" style="color:${tc}">${r.v}</div></div>`;
+    }).join("");
+    document.getElementById("rNote").textContent = task < 0 ? "" : low ? "Lower is better." :
+      (kind === "dense" ? "Dice × 100, all encoders read by the same light probe." : "Score × 100, probe heads, mean over 5 splits.");
+  }
+  seg("rKind", d => { kind = d.k; renderChart(); });
+  seg("rDom", d => { dom = d.d; renderChart(); });
+  renderChart();
+})();
+
+document.getElementById("copyBib").addEventListener("click", e => {
+  navigator.clipboard.writeText(document.getElementById("bib").textContent);
+  e.target.textContent = "copied"; setTimeout(() => e.target.textContent = "copy", 1500);
+});
+</script>
+</body>
+</html>
