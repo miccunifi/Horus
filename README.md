@@ -149,6 +149,9 @@ checkpoint. `--task` is `classification` or `regression` (one prediction per sca
   convolutional) layer predicts every voxel. It trains on crops and predicts whole scans by sliding windows. Coarse
   grains are read on the whole scan, so every crop sees the global context; fine grains (4, 2 mm) are read only
   around the target, so 2 mm stays affordable.
+- **A U-Net on top (`--head unet`).** nnU-Net's U-Net written in millimeters: its stages are cells of fixed size in mm
+  on the native voxels and its kernels are continuous in mm, so no scan is resampled. Horus reads each scan on exactly
+  the cells of the U-Net's stages and its tokens are added to the U-Net's features there.
 
 **The configuration comes from the data.** Options left unset follow a fingerprint of the training split
 (`fingerprint.json` in the output) with fixed rules: volume-level tasks read 16 and 8 mm at the depth
@@ -163,6 +166,19 @@ once (and kept across runs with `--cache`). All the published results use frozen
 
 Runs save their state and resume when launched again. All options, outputs and the selective reading:
 [docs/train.md](docs/train.md).
+
+**The U-Net head against nnU-Net.** The same U-Net configured by nnU-Net (plan, resampling, network), trained with
+the same budget (12,500 steps of 2 tiles, no augmentation) on the same scans, with the same post-processing chosen
+on validation. Test Dice:
+
+| Task (test scans) | nnU-Net | U-Net in mm | U-Net in mm + Horus |
+|---|---|---|---|
+| Spine, 19 structures (SPIDER, 91) | 0.821 | **0.860** | 0.843 |
+| Glioma, whole tumor (UCSF-PDGM, 404) | 0.747 | 0.810 | **0.822** |
+
+Without post-processing, nnU-Net falls to 0.698 on the glioma task and the U-Nets in mm stay at 0.810 and 0.821.
+Horus helps on the brain, where it was pretrained, and not on the spine: `--grains ''` trains the U-Net alone.
+Details: [docs/train.md](docs/train.md#the-u-net-head).
 
 ## Pretraining
 

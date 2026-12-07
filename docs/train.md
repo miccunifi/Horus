@@ -11,7 +11,7 @@ labels decide what is trained:
 |---|---|---|---|---|
 | `classification` | a class (0, 1, ...) | on the scan summary | class-balanced cross-entropy | accuracy, balanced accuracy |
 | `regression` | a number | on the scan summary | MSE (standardized) | MAE |
-| `segmentation` | a NIfTI label map | dense probe | cross-entropy + Dice | Dice |
+| `segmentation` | a NIfTI label map | dense probe, or a U-Net (`--head unet`) | cross-entropy + Dice | Dice |
 | `landmarks` | a NIfTI map, label i = landmark i (a point or a small blob) | dense probe, on spheres of `--sphere-mm` | as segmentation | distance (mm) of the most probable voxel |
 | `regression` | a NIfTI map of values | dense probe | MSE | MAE |
 
@@ -26,8 +26,9 @@ the voxels of their scan.
 | `best.pt`, `best.json` | the best checkpoint on validation: head, trained encoder parameters, options |
 | `last.pt` | the whole training state (see [resuming](#resuming)) |
 | `selected.json` | volume-level, `--summary auto` / `--head auto`: validation loss of every candidate |
+| `postproc.json` | segmentation with `--postproc`: the post-processing of each class, chosen on validation |
 | `test.json`, `test_predictions.csv` (`test_scores.csv` for dense tasks) | the test split, scored once with the best checkpoint |
-| `test_predictions/` | dense tasks with `--save-preds`: one NIfTI per test scan, on its voxels |
+| `test_predictions/` | dense tasks with `--save-preds`: one NIfTI per test scan, on its voxels (post-processed) |
 
 ## Fingerprint: the reading chosen from the data
 
@@ -96,6 +97,7 @@ voxels.
 | `--crop-read-below` | grains finer than this are read selectively | `8` |
 | `--fine-box` | side (mm) of the box read at the fine grains around each training crop's center | `48` |
 | `--fine-max` | at inference, largest share of the probe grid read at the fine grains | `0.1` |
+| `--classes` | segmentation: the label values that are classes; `+` joins values into one class (`1+2+4`: whole tumor) | every value found |
 | `--ignore` | segmentation labels left out of the loss and the score | none |
 | `--sphere-mm` | landmarks: radius of the training spheres | `4` |
 | `--save-preds` | save the test predictions as NIfTI on the voxels of their scans | off |
@@ -114,6 +116,47 @@ A training crop reads at most 14k cells at 2 mm; at inference the fine cost foll
 the scan. Reading 4 and 2 mm everywhere scores higher on some tasks: raise `--fine-max`
 to 1 for that, at the cost of time.
 
+## The U-Net head
+
+`--head unet` trains a U-Net that sees the image itself, with Horus inside it: for when the score matters more than
+what it says about the features. It is nnU-Net's U-Net written in millimeters, so it never resamples a scan:
+
+- **The plan.** nnU-Net's rules, run on the median training scan (from the fingerprint), give the stages: the cell
+  of each stage along each axis, in mm (an axis halves while it is at most twice the finest), and the training tile
+  (the median scan shaved to 160^3 voxels).
+- **Stages are cells on the native voxels.** On every scan, stage 0 is its voxels and each stage groups a whole number
+  of cells of the one below, as close as possible to the plan's mm: the cells nest exactly and nothing is
+  interpolated. A 3 mm slice stays one cell until the plan's cells pass it.
+- **Kernels in mm.** Every convolution has a kernel continuous in mm (cubic B-splines over a window of three cells of
+  the plan, integrated over each voxel or cell, as Horus's tokenizer): the same weights on every spacing, fewer taps
+  on a coarse axis. Every change of grid (down and up) is a kernel over the parent cell averaged on each child.
+- **Horus inside.** Each grain of `--grains` goes to the stage whose cells are closest in size (within a factor 2).
+  Horus reads the scan on exactly that stage's cells, and each token is added to the U-Net's feature of its cell
+  through a projection that starts at zero: the training starts from the U-Net alone. Coarse grains are read on the
+  whole scan, so every token carries the context of the whole scan into the tile; finer ones (below
+  `--crop-read-below`) are read selectively, as for the probe.
+- **The output is on the scan's own voxels**, predicted by sliding windows with half overlap and Gaussian weights.
+
+The rest follows nnU-Net: two convolutions per stage with InstanceNorm and LeakyReLU, deep supervision at stages 1
+and 2, input z-scored per scan, one tile in three centered on a voxel of a random class present.
+
+**Post-processing**, as nnU-Net's and extended. After training, each class gets the change that most raises its Dice
+on the validation scans, if any: a threshold on its probability (0.1 to 0.7, up to 8 outputs), dropping the
+components smaller than the 1st or 5th percentile of the training ones (in mm^3, so scans of any spacing compare), or
+keeping only the largest component (26-connected). The rules are saved in `postproc.json` and applied to the test
+split; `test.json` and `test_scores.csv` give the Dice with them and without (`dice_raw`).
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--widths` | channels of the stages, fine to coarse; their number caps the stages | `32,64,128,256,320,320` |
+| `--grains` | where Horus enters; `''`: the U-Net alone | fingerprint |
+| `--augment` | random flips and nnU-Net's intensity changes of the training tiles (nothing is resampled) | off |
+| `--postproc` | the post-processing chosen on validation (also for the probe) | on (probe: off) |
+| `--batch`, `--max-steps`, `--eval-every` | | `2`, `12500` (50 nnU-Net epochs), `2500` |
+| `--weight-decay`, `--clip` | | `1e-4`, `12` |
+
+With `--unfreeze`, the encoder trains through the same reads.
+
 ## Caching
 
 `--cache DIR` keeps the token maps of a frozen encoder (half precision, one file per scan, grain, blocks and curves)
@@ -124,14 +167,17 @@ Fine grains of dense tasks are never cached.
 
 | Option | Default (volume-level / dense) |
 |---|---|
-| `--batch` | 16 scans / 16 crops per optimizer step |
+| `--batch` | 16 scans / 16 crops per optimizer step (U-Net: 2) |
 | `--max-steps` | 5000 / 2000 |
 | `--eval-every` | 100 / 250 |
 | `--patience` | 10 / 5 validations without improvement (0: never stop) |
-| `--weight-decay` | 0.05 / 0.01 |
+| `--epochs` | instead of `--max-steps`: passes over the training scans |
+| `--weight-decay` | 0.05 / 0.01 (U-Net: 1e-4) |
+| `--optimizer`, `--optimizer-args` | `AdamW`, `{}`: any `torch.optim` class and its other arguments, e.g. `SGD '{"momentum": 0.99, "nesterov": true}'` |
+| `--clip` | gradient norm clipping, 1 (U-Net: 12) |
 | `--workers` | 8 processes loading scans while the GPU trains |
 
-Warmup over 5% of the steps, then cosine decay; AdamW; gradients clipped at norm 1.
+Warmup over 5% of the steps, then cosine decay.
 
 ## Resuming
 
