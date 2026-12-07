@@ -11,6 +11,8 @@ import nibabel as nib
 import numpy as np
 from scipy import ndimage
 
+from .io import geometry
+
 THIN_MM = 16.0     # thinner than two 8 mm cells: read at 4 and 2 mm too
 
 
@@ -40,9 +42,9 @@ def fingerprint(rows: dict, task: str, ignore=()) -> dict:
     """rows {split: [(path, label)]} -> the fingerprint and the reading it suggests: {"grains", "layers", ...}."""
     train = rows["train"]
     fp = {"task": task, "scans": {s: len(r) for s, r in rows.items()}}
-    sample = [nib.load(p) for p, _ in train[::max(1, len(train) // 8)][:8]]
-    fp["median_spacing_mm"] = np.median([img.header.get_zooms()[:3] for img in sample], 0).round(2).tolist()
-    fp["median_shape"] = np.median([img.shape[:3] for img in sample], 0).astype(int).tolist()
+    geo = [geometry(p) for p, _ in train]                           # headers only, in the axis order of horus.load
+    fp["median_spacing_mm"] = np.median([g[1] for g in geo], 0).round(3).tolist()
+    fp["median_shape"] = np.median([g[0] for g in geo], 0).astype(int).tolist()
     if task in ("classification", "regression") and not dense(rows):
         ys = np.array([float(y) for _, y in train])
         fp["label"] = ({"classes": np.bincount(ys.astype(int)).tolist()} if task == "classification"

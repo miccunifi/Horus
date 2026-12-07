@@ -128,7 +128,7 @@ per-channel standard deviation) or `cov` (mean and square root of the covariance
 on the training split).
 
 **For dense models**, `--maps` also keeps each token map, one token per cell on the cell grid: the input of a
-segmentation or detection head of your own, and the cache that `horus.train` reads instead of the encoder.
+segmentation or detection head of your own, and the cache that the dense probe of `horus.train` reads.
 
 All options: [docs/extract.md](docs/extract.md).
 
@@ -144,16 +144,14 @@ checkpoint. `--task` is `classification` or `regression` (one prediction per sca
 (one per voxel; `regression` with label maps too).
 
 - **Volume-level tasks.** The head (linear or an MLP) reads the summaries of the token maps, as in extraction.
-- **Dense tasks.** The head is a light probe: each token map is normalized and projected to
-  `--channels` (64), the maps of all grains are interpolated on one 2 mm grid and summed, and a linear (or
-  convolutional) layer predicts every voxel. It trains on crops and predicts whole scans by sliding windows. Coarse
-  grains are read on the whole scan, so every crop sees the global context; fine grains (4, 2 mm) are read only
-  around the target, so 2 mm stays affordable.
+- **Dense tasks.** A U-Net with Horus inside: Horus reads each scan on the cells of the U-Net's stages, in mm on the
+  native voxels (no resampling), and its tokens join the U-Net's features there. Coarse grains are read on the whole
+  scan, fine ones (4, 2 mm) only around the target. `--head linear` trains a light probe on the token maps instead.
 
 **The configuration comes from the data.** Options left unset follow a fingerprint of the training split
 (`fingerprint.json` in the output) with fixed rules: volume-level tasks read 16 and 8 mm at the depth
 quartiles and pick the summary and the head on validation; dense tasks read 16 and 8 mm, and add 4 and 2 mm when the
-target is thinner than two 8 mm cells. Every other choice (blocks, curves, probe width, learning rates) changes the
+target is thinner than two 8 mm cells. Every other choice (blocks, curves, head, learning rates) changes the
 output too: [docs/train.md](docs/train.md#what-else-changes-the-result) lists the runs worth comparing on
 validation.
 
