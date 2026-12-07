@@ -28,15 +28,6 @@ def _oriented(img, frame: int | None, dtype) -> tuple[np.ndarray, tuple[float, f
     return nio.apply_orientation(raw, ornt), tuple(spacing)
 
 
-def geometry(path) -> tuple[list[int], list[float]]:
-    """(shape [3], spacing [3] mm) of a NIfTI file in the axis order of `load`, from its header only."""
-    img = _image(path)
-    ornt, shape, spacing = nio.io_orientation(img.affine), [0] * 3, [0.0] * 3
-    for i, (n, z) in enumerate(zip(img.shape[:3], img.header.get_zooms()[:3])):
-        shape[int(ornt[i, 0])], spacing[int(ornt[i, 0])] = int(n), float(z)
-    return shape, spacing
-
-
 def load(path, frame: int | None = None) -> tuple[torch.Tensor, tuple[float, float, float]]:
     """A NIfTI file (or a loaded nibabel image) -> (volume [X, Y, Z] float32, spacing in mm [3]).
     4D files: pass `frame`, the index of the 3D volume to read."""

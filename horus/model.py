@@ -289,7 +289,7 @@ class Horus(nn.Module, PyTorchModelHubMixin, library_name="horus", repo_url="htt
 
     # ------------------------------------------------------------------ scans
     def encode(self, volume: torch.Tensor, spacing, grain: float = 16.0, curves=("hilbert",),
-               cells: torch.Tensor | None = None, layers=None, trim: bool = False, k=None) -> dict:
+               cells: torch.Tensor | None = None, layers=None, trim: bool = False) -> dict:
         """Read a scan at `grain` mm: the one entry point to the model (every option is a parameter).
 
         volume [X, Y, Z] float values (horus.load), spacing [3] mm. Returns
@@ -302,12 +302,10 @@ class Horus(nn.Module, PyTorchModelHubMixin, library_name="horus", repo_url="htt
         cells: a boolean mask of the cells to read, on any grid: a voxel mask [X, Y, Z] (a region of
         interest) or a cell map of another grain (e.g. `fg` of a coarser read); a cell is read if the mask touches it.
         Each 26-connected group of cells is read as its own sequence (selective fine reading, or less memory).
-        trim: return tokens and fg only on the bounding box of the cells read, which starts at cell `origin` [3].
-        k: voxels per cell along each axis (default round(grain / spacing)), for grids that must nest exactly (the U-Net
-        head); `grain` then only scales the embedding, so pass the cells' side, (prod k * spacing)^(1/3)."""
+        trim: return tokens and fg only on the bounding box of the cells read, which starts at cell `origin` [3]."""
         dev = next(self.parameters()).device
         volume = volume.to(dev, torch.float32)
-        k = [max(1, round(grain / float(s))) for s in spacing] if k is None else [int(v) for v in k]
+        k = [max(1, round(grain / float(s))) for s in spacing]
         vox, grid = patchify(volume, k)
         fg = vox.mean(1) > self.fg_threshold
         xyz = torch.stack(torch.meshgrid(*(torch.arange(n, device=dev) for n in grid), indexing="ij"), -1).view(-1, 3)

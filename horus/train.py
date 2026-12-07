@@ -6,15 +6,13 @@ horus.dense).
 
 CSV columns: `path` (a NIfTI scan), `label` and `split` (train, val or test). The label is a class or a number, or
 for dense tasks a NIfTI map on the voxels of the scan. Options left unset follow the fingerprint of the training
-split (horus.fingerprint, saved in <out>/fingerprint.json), or the defaults of the head (DEFAULTS). Validation every
---eval-every steps keeps the best checkpoint and stops after --patience validations without improvement; the test split
-is scored once with it."""
+split (horus.fingerprint, saved in <out>/fingerprint.json). Validation every --eval-every steps keeps the best
+checkpoint and stops after --patience validations without improvement; the test split is scored once with it."""
 from __future__ import annotations
 
 import argparse
 import csv
 import json
-import math
 import random
 import time
 from pathlib import Path
@@ -22,19 +20,14 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from .features import KINDS, EarlyStop, Resume, fit_pca, loader, optimizer, parse_layers, parse_list, read, splits, \
-    summaries, unfreeze, warmup_cosine
+from .features import KINDS, EarlyStop, Resume, fit_pca, loader, parse_layers, parse_list, read, splits, summaries, \
+    unfreeze, warmup_cosine
 from .fingerprint import dense, fingerprint
 from .io import load
 from .model import Horus
 
-# the options left unset, per kind of head; the U-Net's follow nnU-Net (batch 2, 50 epochs of 250 steps, clipping at 12)
-DEFAULTS = {"volume": {"max_steps": 5000, "eval_every": 100, "patience": 10, "weight_decay": 0.05, "head": "auto",
-                       "batch": 16, "clip": 1.0},
-            "probe": {"max_steps": 2000, "eval_every": 250, "patience": 5, "weight_decay": 0.01, "batch": 16,
-                      "crops_per_scan": 4, "clip": 1.0, "postproc": False},
-            "unet": {"max_steps": 12500, "eval_every": 2500, "patience": 0, "weight_decay": 1e-4, "batch": 2,
-                     "crops_per_scan": 1, "clip": 12.0, "postproc": True}}
+DEFAULTS = {False: {"max_steps": 5000, "eval_every": 100, "patience": 10, "weight_decay": 0.05, "head": "auto"},
+            True: {"max_steps": 2000, "eval_every": 250, "patience": 5, "weight_decay": 0.01, "head": "linear"}}
 
 
 def load_row(row):
@@ -51,24 +44,18 @@ def args(argv=None) -> argparse.Namespace:
     ap.add_argument("--curves", default="hilbert", help="curves averaged per read (raster,morton,hilbert: the three of pretraining)")
     ap.add_argument("--summary", default="auto", help=f"volume-level: comma-separated of {', '.join(KINDS)}, or auto "
                                                       f"(each alone, chosen on validation; mean if the encoder trains)")
-    ap.add_argument("--head", help="volume-level: linear, mlp or auto (default); dense: linear (default), conv, or unet "
-                                   "(a U-Net that sees the image, its stages on cells in mm; docs/train.md)")
+    ap.add_argument("--head", help="volume-level: linear, mlp or auto (default); dense: linear (default) or conv")
     ap.add_argument("--unfreeze", default="0", help="0 (frozen), n (last n blocks), embed, first:n, full; comma-separated")
     ap.add_argument("--encoder-lr", type=float, default=1e-5, help="learning rate of the trainable encoder parts")
     ap.add_argument("--head-first", type=int, default=0, help="steps that train the head alone before the encoder")
     ap.add_argument("--cache", help="directory keeping the frozen token maps across runs")
-    ap.add_argument("--batch", type=int, help="scans (dense: crops) per optimizer step, default 16 (U-Net 2)")
-    ap.add_argument("--max-steps", type=int, help="optimizer steps, default 5000 (dense 2000, U-Net 12500)")
-    ap.add_argument("--epochs", type=float, help="the length in passes over the training scans instead of --max-steps")
-    ap.add_argument("--eval-every", type=int, help="optimizer steps between validations, default 100 (dense 250, "
-                                                   "U-Net 2500)")
-    ap.add_argument("--patience", type=int, help="validations without improvement before stopping, default 10 (dense 5,"
-                                                 " U-Net 0); 0: never")
+    ap.add_argument("--batch", type=int, default=16, help="scans (dense: crops) per optimizer step")
+    ap.add_argument("--max-steps", type=int, help="default 5000 (dense 2000)")
+    ap.add_argument("--eval-every", type=int, help="optimizer steps between validations, default 100 (dense 250)")
+    ap.add_argument("--patience", type=int, help="validations without improvement before stopping, default 10 (dense 5)"
+                                                 "; 0: never")
     ap.add_argument("--lr", type=float, default=1e-3, help="head learning rate")
-    ap.add_argument("--optimizer", default="AdamW", help="any torch.optim class, e.g. AdamW, SGD")
-    ap.add_argument("--optimizer-args", default="{}", help='its other arguments, JSON, e.g. \'{"momentum": 0.99}\'')
-    ap.add_argument("--weight-decay", type=float, help="default 0.05 (dense 0.01, U-Net 1e-4)")
-    ap.add_argument("--clip", type=float, help="gradient norm clipping, default 1 (U-Net 12)")
+    ap.add_argument("--weight-decay", type=float, help="default 0.05 (dense 0.01)")
     ap.add_argument("--workers", type=int, default=8, help="processes loading scans")
     ap.add_argument("--out", default="runs/train")
     ap.add_argument("--seed", type=int, default=0)
@@ -76,22 +63,13 @@ def args(argv=None) -> argparse.Namespace:
     d.add_argument("--channels", type=int, default=64, help="channels each token map is projected to")
     d.add_argument("--probe-mm", type=float, default=2.0, help="spacing of the probe grid")
     d.add_argument("--crop", type=int, default=80, help="training crop side, in probe points")
-    d.add_argument("--crops-per-scan", type=int, help="crops of a batch taken from the same scan, default 4 (U-Net 1)")
+    d.add_argument("--crops-per-scan", type=int, default=4, help="crops of a batch taken from the same scan")
     d.add_argument("--crop-read-below", type=float, default=8.0,
                    help="grains finer than this (mm) are read selectively, never on the whole scan")
     d.add_argument("--fine-box", type=float, default=48.0, help="side (mm) of the box read at the fine grains")
     d.add_argument("--fine-max", type=float, default=0.1,
                    help="at inference, largest share of the probe grid (before dilation) read at the fine grains")
-    d.add_argument("--classes", help="segmentation: the label values that are classes, comma-separated, + joins "
-                                     "values into one class (e.g. 1+2+4: whole tumor); default every value found")
     d.add_argument("--ignore", default="", help="segmentation: labels left out of the loss and the score (e.g. 2)")
-    d.add_argument("--widths", help="U-Net: channels of its stages, fine to coarse; their number caps the stages "
-                                    "(default nnU-Net's, 32,64,128,256,320,320)")
-    d.add_argument("--augment", action="store_true",
-                   help="U-Net: random flips and intensity changes of the training tiles (nothing is resampled)")
-    d.add_argument("--postproc", action=argparse.BooleanOptionalAction,
-                   help="segmentation: per class, a probability threshold, a minimum component size or the largest "
-                        "component only, each kept where it raises the validation Dice (default: on with the U-Net)")
     d.add_argument("--sphere-mm", type=float, default=4.0, help="landmarks: radius of the training spheres")
     d.add_argument("--save-preds", action="store_true", help="save the test predictions as NIfTI")
     return ap.parse_args(argv)
@@ -108,17 +86,13 @@ def main(argv=None) -> None:
     is_dense = dense(data) or a.task in ("segmentation", "landmarks")
     fp = fingerprint(data, a.task, parse_list(a.ignore, int))
     (out / "fingerprint.json").write_text(json.dumps(fp, indent=1))
-    kind = ("unet" if a.head == "unet" else "probe") if is_dense else "volume"
-    for k, v in {"head": "linear", **DEFAULTS[kind], "grains": fp["grains"], "layers": fp["layers"]}.items():
-        if getattr(a, k, None) is None:
+    for k, v in {**DEFAULTS[is_dense], "grains": fp["grains"], "layers": fp["layers"]}.items():
+        if getattr(a, k) is None:
             setattr(a, k, v)
-    if a.epochs:   # scans per optimizer step: the batch (dense: its scans, crops_per_scan crops each)
-        a.max_steps = math.ceil(a.epochs * len(data["train"]) / max(1, a.batch // (a.crops_per_scan or 1)))
-    print(f"fingerprint {json.dumps(fp)}\nreading: grains {a.grains}, layers {a.layers}; {a.head} head, "
-          f"{a.max_steps} steps", flush=True)
+    print(f"fingerprint {json.dumps(fp)}\nreading: grains {a.grains}, layers {a.layers}", flush=True)
     if is_dense:
         from .dense import run
-        return run(a, data, fp)
+        return run(a, data)
     volume_level(a, out, data)
 
 
@@ -192,7 +166,7 @@ def volume_level(a, out: Path, data: dict) -> None:
         groups = [{"params": list(head.parameters()), "lr": a.lr}] + \
                  ([{"params": enc_params, "lr": a.encoder_lr}] if enc_params else [])
         trainable = [p for g in groups for p in g["params"]]
-        opt = optimizer(groups, a.optimizer, a.weight_decay, a.optimizer_args)
+        opt = torch.optim.AdamW(groups, weight_decay=a.weight_decay)
         sched = warmup_cosine(opt, a.max_steps, hold=a.head_first)
         stop = EarlyStop(a.patience, higher_is_better=False)
         stream = None if frozen else iter(loader(train, load_row, a.workers, shuffle=True))
@@ -214,7 +188,7 @@ def volume_level(a, out: Path, data: dict) -> None:
                     li = loss_fn(head(torch.cat([f[k] for k in kind])[None]), target(torch.tensor([y], device="cuda")))
                     (li / a.batch).backward()
                     loss += li.item() / a.batch
-            nn.utils.clip_grad_norm_(trainable, a.clip)
+            nn.utils.clip_grad_norm_(trainable, 1.0)
             opt.step(), opt.zero_grad(set_to_none=True), sched.step()
             ck.save(step)
             if not frozen and (step % 10 == 0 or step <= 3):

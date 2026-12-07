@@ -2,7 +2,6 @@
 
     python -m horus.pretrain configs/pretrain.yaml                          # one GPU
     torchrun --nproc_per_node 4 -m horus.pretrain configs/pretrain.yaml     # DDP
-    python -m horus.pretrain configs/pretrain.yaml train.lr=2e-4 data.batch_scans=48   # any key changed on the line
 
 The CSV of `data.csv` lists the scans: a column `path` (NIfTI files) and, optionally, `session` (scans of one imaging
 session share it; each scan is batched with another scan of its session). A run in `train.out` resumes from its
@@ -191,16 +190,8 @@ class GrainSchedule:
 
 
 # ------------------------------------------------------------------------------------------------------- training
-def main(config: str, overrides=()) -> None:
-    """config: the YAML recipe; overrides: `section.key=value` (value in YAML) replacing its keys."""
+def main(config: str) -> None:
     cfg = yaml.safe_load(Path(config).read_text())
-    for o in overrides:
-        k, v = o.split("=", 1)
-        *path, last = k.split(".")
-        node = cfg
-        for p in path:
-            node = node.setdefault(p, {})
-        node[last] = yaml.safe_load(v)
     d, t = cfg["data"], cfg["train"]
     if "WORLD_SIZE" in os.environ:
         dist.init_process_group("nccl")
@@ -304,4 +295,4 @@ def main(config: str, overrides=()) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2:])
+    main(sys.argv[1])

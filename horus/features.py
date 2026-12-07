@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import csv
 import hashlib
-import json
 import math
 import time
 from pathlib import Path
@@ -53,25 +52,21 @@ def key(grain: float, layer: int | None = None, kind: str | None = None) -> str:
     return "/".join([f"{grain:g}mm"] + ([f"layer{layer}"] if layer else []) + ([kind] if kind else []))
 
 
-def read(model, path, grains, layers, curves=("hilbert",), cache=None, scan=None, ready=None, ks=None) -> dict:
+def read(model, path, grains, layers, curves=("hilbert",), cache=None, scan=None, ready=None) -> dict:
     """The token maps of a scan file at several grains, through Horus.encode:
     {grain: {"tokens": [L, X', Y', Z', d], "fg"}}. cache: a directory keeping each map (half precision, one file per
     scan and grain) to load it back next time; only reads without gradient are stored. scan: (volume, spacing) of
-    `path` if already loaded; ready: what `cached` already loaded from the cache (e.g. in a loader worker).
-    ks: {grain: voxels per cell [3]} for grains read on given cells (Horus.encode's k), the others round(grain / spacing)."""
+    `path` if already loaded; ready: what `cached` already loaded from the cache (e.g. in a loader worker)."""
     dev = next(model.parameters()).device
-    ks = ks or {}
-    ready = ready if ready is not None else cached(cache, path, grains, layers, curves, ks)
+    ready = ready if ready is not None else cached(cache, path, grains, layers, curves)
     out = {}
     for g in grains:
         if g in ready:
             out[g] = {"tokens": ready[g]["tokens"].to(dev).float(), "fg": ready[g]["fg"].to(dev)}
             continue
-        f = _cache_file(cache, path, g, layers, curves, ks.get(g)) if cache else None
+        f = _cache_file(cache, path, g, layers, curves) if cache else None
         scan = scan or load(path)
-        k = ks.get(g)
-        side = g if k is None else math.prod(a * float(s) for a, s in zip(k, scan[1])) ** (1 / 3)
-        r = model.encode(*scan, side, curves, layers=layers, k=k)
+        r = model.encode(*scan, g, curves, layers=layers)
         out[g] = {"tokens": r["tokens"], "fg": r["fg"]}
         if f is not None and not r["tokens"].requires_grad:
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -99,16 +94,15 @@ class _Apply(torch.utils.data.Dataset):
         return self.fn(self.items[i])
 
 
-def cached(cache, path, grains, layers, curves=("hilbert",), ks=None) -> dict:
+def cached(cache, path, grains, layers, curves=("hilbert",)) -> dict:
     """The maps of `read` already in the cache, on the CPU: {grain: {"tokens", "fg"}}."""
-    ks = ks or {}
-    files = {g: _cache_file(cache, path, g, layers, curves, ks.get(g)) for g in grains} if cache else {}
+    files = {g: _cache_file(cache, path, g, layers, curves) for g in grains} if cache else {}
     return {g: torch.load(f) for g, f in files.items() if f.exists()}
 
 
-def _cache_file(cache, path, grain, layers, curves, k=None) -> Path:
-    key = f"{Path(path).resolve()}|{grain:g}|{list(layers)}|{curves}" + (f"|{list(k)}" if k is not None else "")
-    return Path(cache) / f"{hashlib.sha1(key.encode()).hexdigest()[:20]}.pt"
+def _cache_file(cache, path, grain, layers, curves) -> Path:
+    h = hashlib.sha1(f"{Path(path).resolve()}|{grain:g}|{list(layers)}|{curves}".encode()).hexdigest()[:20]
+    return Path(cache) / f"{h}.pt"
 
 
 # ------------------------------------------------------------------ summaries
@@ -193,11 +187,6 @@ def unfreeze(model, spec) -> list:
             raise ValueError(f"--unfreeze {part}: expected 0, n, embed, first:n or full")
     model.grad_checkpoint = True
     return [p for p in model.parameters() if p.requires_grad]
-
-
-def optimizer(groups, name: str = "AdamW", weight_decay: float = 0.01, extra: str = "{}"):
-    """Any torch.optim class by name, e.g. AdamW, or SGD with extra '{"momentum": 0.99, "nesterov": true}'."""
-    return getattr(torch.optim, name)(groups, weight_decay=weight_decay, **json.loads(extra or "{}"))
 
 
 def warmup_cosine(opt, max_steps: int, warmup: float = 0.05, hold: int = 0):

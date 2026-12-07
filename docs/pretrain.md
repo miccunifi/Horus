@@ -3,7 +3,6 @@
 ```bash
 python -m horus.pretrain configs/pretrain.yaml                         # one GPU
 torchrun --nproc_per_node 4 -m horus.pretrain configs/pretrain.yaml    # several
-python -m horus.pretrain configs/pretrain.yaml train.lr=2e-4 data.batch_scans=48   # any key changed on the line
 ```
 
 The data are a CSV with a column `path` (NIfTI files) and, optionally, `session`: scans of one imaging session share
